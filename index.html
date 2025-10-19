@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe </title>
+<style>
+body{font-family:Arial, sans-serif;background:#f5f5f5;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;}
+h1{color:#28a745;margin-bottom:10px;}
+#board{display:grid;grid-template-columns:repeat(3,100px);grid-template-rows:repeat(3,100px);gap:5px;}
+.cell{width:100px;height:100px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:48px;color:#28a745;cursor:pointer;border-radius:8px;box-shadow:0 0 5px rgba(0,0,0,0.2);}
+#message{margin-top:10px;font-size:16px;color:#333;}
+button{margin-top:10px;padding:8px 16px;background:#28a745;color:#fff;border:none;border-radius:6px;cursor:pointer;}
+#botOptions{margin-top:10px;display:none;gap:5px;}
+#stats{margin-top:10px;font-size:14px;color:#555;white-space:pre-line;}
+</style>
+</head>
+<body>
+
+<h1>Tic Tac Toe</h1>
+<div id="board"></div>
+<div id="message"></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+  <button id="restartBtn">إعادة اللعبة</button>
+  <button id="playBotBtn">اللعب ضد البوت</button>
+  <button id="resetStatsBtn">إعادة ضبط الإحصائيات</button>
+</div>
+<div id="botOptions">
+  <span>اختر المستوى:</span>
+  <button class="botLevelBtn" data-level="easy">Easy</button>
+  <button class="botLevelBtn" data-level="medium">Medium</button>
+  <button class="botLevelBtn" data-level="hard">Hard</button>
+</div>
+<div id="stats"></div>
+
+<script>
+const boardEl=document.getElementById('board');
+const messageEl=document.getElementById('message');
+const restartBtn=document.getElementById('restartBtn');
+const playBotBtn=document.getElementById('playBotBtn');
+const resetStatsBtn=document.getElementById('resetStatsBtn');
+const botOptions=document.getElementById('botOptions');
+const botLevelBtns=document.querySelectorAll('.botLevelBtn');
+const statsEl=document.getElementById('stats');
+
+let board=['','','','','','','','',''];
+let currentPlayer='X';
+let gameActive=true;
+let vsBot=false;
+let botLevel='easy';
+
+let record=JSON.parse(localStorage.getItem('ticTacToeRecord')) || {
+  easy:{win:0,lose:0,draw:0},
+  medium:{win:0,lose:0,draw:0},
+  hard:{win:0,lose:0,draw:0},
+  hardHistory:[]
+};
+
+function renderBoard(){
+  boardEl.innerHTML='';
+  board.forEach((cell,i)=>{
+    const cellEl=document.createElement('div');
+    cellEl.className='cell';
+    cellEl.textContent=cell;
+    cellEl.addEventListener('click',()=>handleCellClick(i));
+    boardEl.appendChild(cellEl);
+  });
+  updateStats();
+}
+
+function handleCellClick(index){
+  if(!gameActive || board[index]!=='') return;
+  board[index]=currentPlayer;
+  checkWinner();
+  currentPlayer=currentPlayer==='X'?'O':'X';
+  renderBoard();
+  if(vsBot && gameActive && currentPlayer==='O'){
+    setTimeout(botMove,200);
+  }
+}
+
+function checkWinner(){
+  const winCombos=[
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+  for(const combo of winCombos){
+    const [a,b,c]=combo;
+    if(board[a] && board[a]===board[b] && board[a]===board[c]){
+      gameActive=false;
+      messageEl.textContent='الفائز: '+board[a];
+      updateRecord(board[a]==='X'?'win':'lose');
+      return;
+    }
+  }
+  if(!board.includes('')){
+    gameActive=false;
+    messageEl.textContent='تعادل!';
+    updateRecord('draw');
+  }
+}
+
+restartBtn.addEventListener('click',()=>{
+  board=['','','','','','','','',''];
+  currentPlayer='X';
+  gameActive=true;
+  messageEl.textContent='';
+  renderBoard();
+});
+
+playBotBtn.addEventListener('click',()=>{ botOptions.style.display='flex'; });
+
+botLevelBtns.forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    botLevel=btn.getAttribute('data-level');
+    vsBot=true;
+    botOptions.style.display='none';
+    messageEl.textContent='تلعب ضد البوت - المستوى: '+botLevel;
+    if(currentPlayer==='O') setTimeout(botMove,200);
+  });
+});
+
+resetStatsBtn.addEventListener('click',()=>{
+  record = {
+    easy:{win:0,lose:0,draw:0},
+    medium:{win:0,lose:0,draw:0},
+    hard:{win:0,lose:0,draw:0},
+    hardHistory:[]
+  };
+  localStorage.setItem('ticTacToeRecord',JSON.stringify(record));
+  updateStats();
+  alert('تم إعادة ضبط كل الإحصائيات!');
+});
+
+function botMove(){
+  if(!gameActive) return;
+  const emptyIndices = board.map((v,i)=>v===''?i:null).filter(v=>v!==null);
+  let index;
+
+  if(botLevel==='easy'){
+    index = emptyIndices[Math.floor(Math.random()*emptyIndices.length)];
+  } else if(botLevel==='medium'){
+    if(Math.random()<0.5){
+      index = findWinningMove('O') ?? findWinningMove('X') ?? emptyIndices[Math.floor(Math.random()*emptyIndices.length)];
+    } else {
+      index = emptyIndices[Math.floor(Math.random()*emptyIndices.length)];
+    }
+  } else if(botLevel==='hard'){
+    index = minimax(board,'O').index;
+  }
+
+  if(index!==undefined){
+    board[index]='O';
+    checkWinner();
+    currentPlayer='X';
+    renderBoard();
+  }
+}
+
+function findWinningMove(player){
+  const winCombos=[
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+  for(const combo of winCombos){
+    const [a,b,c]=combo;
+    const values=[board[a],board[b],board[c]];
+    if(values.filter(v=>v===player).length===2 && values.includes('')){
+      return [a,b,c].find(i=>board[i]==='');
+    }
+  }
+  return null;
+}
+
+// Minimax Hard → ذكي جدًا جدًا
+function minimax(newBoard,player){
+  const huPlayer='X';
+  const aiPlayer='O';
+  function checkWinnerMini(b){
+    const winCombos=[
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+    for(const combo of winCombos){
+      const [a,b,c]=combo;
+      if(b[a] && b[a]===b[b] && b[a]===b[c]) return b[a];
+    }
+    if(!b.includes('')) return 'tie';
+    return null;
+  }
+  const availSpots = newBoard.map((v,i)=>v===''?i:null).filter(v=>v!==null);
+  const winner = checkWinnerMini(newBoard);
+  if(winner===aiPlayer) return {score:10};
+  if(winner===huPlayer) return {score:-10};
+  if(winner==='tie') return {score:0};
+  const moves=[];
+  for(const i of availSpots){
+    const move={index:i};
+    newBoard[i]=player;
+    const result=minimax(newBoard,player===aiPlayer?huPlayer:aiPlayer);
+    move.score=result.score;
+    newBoard[i]='';
+    moves.push(move);
+  }
+  let bestMove;
+  if(player===aiPlayer){
+    let bestScore=-Infinity;
+    for(const m of moves){ if(m.score>bestScore){bestScore=m.score; bestMove=m;} }
+    return bestMove || moves[0];
+  } else {
+    let bestScore=Infinity;
+    for(const m of moves){ if(m.score<bestScore){bestScore=m.score; bestMove=m;} }
+    return bestMove || moves[0];
+  }
+}
+
+function updateRecord(result){
+  if(vsBot){
+    if(result==='win') record[botLevel].win++;
+    else if(result==='lose') record[botLevel].lose++;
+    else if(result==='draw') record[botLevel].draw++;
+
+    if(botLevel==='hard'){
+      record.hardHistory.push({result:result,date:new Date().toLocaleString()});
+    }
+    localStorage.setItem('ticTacToeRecord',JSON.stringify(record));
+  }
+}
+
+function updateStats(){
+  let displayHistory=record.hardHistory.map(h=>`نتيجة: ${h.result}, بتاريخ: ${h.date}`).join('\n');
+  statsEl.textContent=
+`الإحصائيات:
+Easy → فوز: ${record.easy.win}, خسارة: ${record.easy.lose}, تعادل: ${record.easy.draw}
+Medium → فوز: ${record.medium.win}, خسارة: ${record.medium.lose}, تعادل: ${record.medium.draw}
+Hard → فوز: ${record.hard.win}, خسارة: ${record.hard.lose}, تعادل: ${record.hard.draw}
+
+Hard History:
+${displayHistory}`;
+}
+
+renderBoard();
+</script>
+
+</body>
+</html>
